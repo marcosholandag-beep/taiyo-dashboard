@@ -1,0 +1,49 @@
+name: Atualiza dados do Meta
+
+# Roda 2x por dia (08:47 e 14:47 em Brasilia) e pode ser disparado
+# manualmente em Actions > "Atualiza dados do dashboard" > Run workflow.
+on:
+  schedule:
+    - cron: "47 11 * * *"
+    - cron: "47 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # So o Meta Ads: o Kommo nao e mais usado pelo cliente.
+      # Os IDs das contas do Meta ja tem padrao no script; so o token e secret.
+      - name: Coleta Meta Ads
+        env:
+          META_TOKEN: ${{ secrets.META_TOKEN }}
+        run: |
+          if [ -z "$META_TOKEN" ]; then
+            echo "::error::Secret META_TOKEN nao cadastrado em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          python3 fetch_meta.py
+
+      - name: Publica dados
+        run: |
+          git add data/meta.json
+          if git diff --staged --quiet; then
+            echo "sem mudanca nos dados"
+          else
+            git -c user.name="Taiyo Dashboard" -c user.email="marcos@somostrilha.com.br" \
+                commit -q -m "chore: atualiza dados do Meta $(TZ=America/Sao_Paulo date '+%d/%m/%Y %H:%M')"
+            git push origin HEAD:main
+          fi
