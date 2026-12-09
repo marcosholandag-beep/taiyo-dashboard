@@ -1,4 +1,4 @@
-name: Atualiza dados do dashboard
+name: Atualiza dados do Meta
 
 # Roda 2x por dia (08:47 e 14:47 em Brasilia) e pode ser disparado
 # manualmente em Actions > "Atualiza dados do dashboard" > Run workflow.
@@ -25,37 +25,25 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Cada coleta roda separada: se uma falhar (token vencido, API fora),
-      # a outra ainda publica.
-      - name: Coleta Kommo
-        id: kommo
-        continue-on-error: true
-        env:
-          KOMMO_TOKEN: ${{ secrets.KOMMO_TOKEN }}
-        run: python3 fetch_kommo.py
-
+      # So o Meta Ads: o Kommo nao e mais usado pelo cliente.
+      # Os IDs das contas do Meta ja tem padrao no script; so o token e secret.
       - name: Coleta Meta Ads
-        id: meta
-        continue-on-error: true
         env:
-          # Subdominio do Kommo e IDs das contas do Meta ja tem padrao nos scripts;
-          # so os tokens precisam ser secrets.
           META_TOKEN: ${{ secrets.META_TOKEN }}
-        run: python3 fetch_meta.py
+        run: |
+          if [ -z "$META_TOKEN" ]; then
+            echo "::error::Secret META_TOKEN nao cadastrado em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          python3 fetch_meta.py
 
       - name: Publica dados
         run: |
-          git add data/
+          git add data/meta.json
           if git diff --staged --quiet; then
             echo "sem mudanca nos dados"
           else
             git -c user.name="Taiyo Dashboard" -c user.email="marcos@somostrilha.com.br" \
-                commit -q -m "chore: atualiza dados $(TZ=America/Sao_Paulo date '+%d/%m/%Y %H:%M')"
+                commit -q -m "chore: atualiza dados do Meta $(TZ=America/Sao_Paulo date '+%d/%m/%Y %H:%M')"
             git push origin HEAD:main
           fi
-
-      - name: Avisa se alguma coleta falhou
-        if: steps.kommo.outcome == 'failure' || steps.meta.outcome == 'failure'
-        run: |
-          echo "::error::Coleta falhou — Kommo: ${{ steps.kommo.outcome }}, Meta: ${{ steps.meta.outcome }}. Confira os secrets."
-          exit 1
